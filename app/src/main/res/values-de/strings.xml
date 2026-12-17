@@ -412,6 +412,11 @@
     <string name="pref__glide__title" comment="Preference group title">Glide Typing</string>
     <string name="pref__glide__enabled__label" comment="Preference title">Glide Typing aktivieren</string>
     <string name="pref__glide__enabled__summary" comment="Preference summary">Durch Gleiten über die Buchstaben Wort eingeben</string>
+    <string name="pref__glide__recognizer__label" comment="Preference title">Wisch-Erkenner</string>
+    <string name="enum__glide_recognizer__path_alignment" comment="Enum value label">Pfadabgleich mit Wortkontext</string>
+    <string name="enum__glide_recognizer__path_alignment__description" comment="Enum value description">Folgt dem Weg des Fingers über die Tasten und berücksichtigt das vorherige Wort</string>
+    <string name="enum__glide_recognizer__shape_matching" comment="Enum value label">Formvergleich (klassisch)</string>
+    <string name="enum__glide_recognizer__shape_matching__description" comment="Enum value description">Vergleicht Form und Lage der Geste mit jedem Wort, ohne Kontext</string>
     <string name="pref__glide__show_trail__label" comment="Preference title">Zeige Bewegungsspur</string>
     <string name="pref__glide__show_trail__summary" comment="Preference summary">Wird jeweils nach einem Wort ausgeblendet</string>
     <string name="pref__glide_trail_fade_duration">Ausblendzeit der Spur</string>

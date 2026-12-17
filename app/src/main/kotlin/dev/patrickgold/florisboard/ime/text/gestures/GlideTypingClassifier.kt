@@ -20,10 +20,26 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
 
 /**
+ * The glide recognizers the user can choose from.
+ */
+enum class GlideRecognizer {
+    /** Compares the shape and location of the gesture with an ideal gesture per word. */
+    SHAPE_MATCHING,
+
+    /** Aligns the gesture with the path of each word and takes the previous word into account. */
+    PATH_ALIGNMENT;
+}
+
+/**
  * Inherit this to be able to handle gesture typing. Takes in raw pointer data, and
  * spits out what it thinks the gesture is.
  */
 interface GlideTypingClassifier {
+    /**
+     * Whether the layout and the word data are set, so that gestures can be classified.
+     */
+    val ready: Boolean
+
     /**
      * Called to notify gesture classifier that it can add a new point to the gesture.
      *

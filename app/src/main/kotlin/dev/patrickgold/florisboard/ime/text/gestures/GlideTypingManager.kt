@@ -18,6 +18,8 @@ package dev.patrickgold.florisboard.ime.text.gestures
 
 import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.editorInstance
+import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
 import dev.patrickgold.florisboard.keyboardManager
@@ -45,6 +47,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     private val keyboardManager by context.keyboardManager()
     private val nlpManager by context.nlpManager()
     private val subtypeManager by context.subtypeManager()
+    private val editorInstance by context.editorInstance()
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -55,7 +58,13 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val classifierDispatcher = Dispatchers.Default.limitedParallelism(1)
-    private val glideTypingClassifier = StatisticalGlideTypingClassifier(context)
+    private val shapeMatchingClassifier by lazy { StatisticalGlideTypingClassifier(context) }
+    private val pathAlignmentClassifier by lazy { PathAlignmentGlideTypingClassifier(context) }
+
+    // The following state is only touched on the classifier worker
+    private var activeRecognizer: GlideRecognizer? = null
+    private var layoutKeys: List<TextKey> = emptyList()
+    private var layoutSubtype: Subtype? = null
     val glideRecorder = GlideRecorder(context)
     private val isPreviewPending = AtomicBoolean(false)
     private var lastTime = System.currentTimeMillis()
@@ -64,28 +73,61 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         scope.launch(classifierDispatcher) { action() }
     }
 
+    /**
+     * The classifier of the recognizer chosen in the settings. A recognizer that was not in use before is created
+     * and given the current layout first. Must run on the classifier worker.
+     */
+    private fun activeClassifier(): GlideTypingClassifier {
+        val recognizer = prefs.glide.recognizer.get()
+        val classifier = when (recognizer) {
+            GlideRecognizer.SHAPE_MATCHING -> shapeMatchingClassifier
+            GlideRecognizer.PATH_ALIGNMENT -> pathAlignmentClassifier
+        }
+        if (recognizer != activeRecognizer) {
+            activeRecognizer = recognizer
+            val subtype = layoutSubtype
+            if (subtype != null && layoutKeys.isNotEmpty()) {
+                classifier.setLayout(layoutKeys, subtype)
+            }
+        }
+        return classifier
+    }
+
+    /**
+     * The text before the cursor, from which the path alignment recognizer takes the previous word.
+     */
+    private fun textBeforeCursor(): String {
+        return editorInstance.activeContent.textBeforeSelection
+    }
+
     override fun onGlideComplete(data: GlideTypingGesture.Detector.PointerData) {
         val gestureToRecord = if (prefs.glide.recordGestures.get()) {
             RecordedGesture(data.positions.toList(), System.currentTimeMillis() - data.startTime)
         } else {
             null
         }
+        val textBeforeCursor = textBeforeCursor()
         launchOnClassifier {
+            pathAlignmentClassifierIfActive()?.textBeforeCursor = textBeforeCursor
             updateSuggestions(MAX_SUGGESTION_COUNT, commit = true, gestureToRecord = gestureToRecord)
-            glideTypingClassifier.clear()
+            activeClassifier().clear()
         }
     }
 
     override fun onGlideCancelled() {
         launchOnClassifier {
-            glideTypingClassifier.clear()
+            activeClassifier().clear()
         }
+    }
+
+    private fun pathAlignmentClassifierIfActive(): PathAlignmentGlideTypingClassifier? {
+        return activeClassifier() as? PathAlignmentGlideTypingClassifier
     }
 
     override fun onGlideAddPoint(point: GlideTypingGesture.Detector.Position) {
         val normalized = GlideTypingGesture.Detector.Position(point.x, point.y)
         launchOnClassifier {
-            glideTypingClassifier.addGesturePoint(normalized)
+            activeClassifier().addGesturePoint(normalized)
         }
 
         val time = System.currentTimeMillis()
@@ -93,8 +135,10 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
             lastTime = time
             // Skip this preview if the previous one has not been computed yet, else the worker would fall behind
             if (isPreviewPending.compareAndSet(false, true)) {
+                val textBeforeCursor = textBeforeCursor()
                 launchOnClassifier {
                     try {
+                        pathAlignmentClassifierIfActive()?.textBeforeCursor = textBeforeCursor
                         updateSuggestions(1, commit = false)
                     } finally {
                         isPreviewPending.set(false)
@@ -110,9 +154,12 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     fun setLayout(keys: List<TextKey>) {
         if (keys.isNotEmpty()) {
             val subtype = subtypeManager.activeSubtype
+            val keysOfLayout = keys.toList()
             launchOnClassifier {
-                glideTypingClassifier.setLayout(keys, subtype)
-                glideRecorder.setLayout(keys, subtype)
+                layoutKeys = keysOfLayout
+                layoutSubtype = subtype
+                activeClassifier().setLayout(keysOfLayout, subtype)
+                glideRecorder.setLayout(keysOfLayout, subtype)
             }
         }
     }
@@ -155,22 +202,23 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         commit: Boolean,
         gestureToRecord: RecordedGesture? = null,
     ) {
-        if (!glideTypingClassifier.ready) {
+        val classifier = activeClassifier()
+        if (!classifier.ready) {
             // The word list may not have been loaded yet when the layout was set, so ask for it again.
-            glideTypingClassifier.setWordData(subtypeManager.activeSubtype)
+            classifier.setWordData(subtypeManager.activeSubtype)
         }
-        if (!glideTypingClassifier.ready) {
+        if (!classifier.ready) {
             return
         }
 
-        val suggestions = glideTypingClassifier.getSuggestions(MAX_SUGGESTION_COUNT, true)
+        val suggestions = classifier.getSuggestions(MAX_SUGGESTION_COUNT, true).map { suggestion -> suggestion.toString() }
         if (gestureToRecord != null) {
             glideRecorder.recordGlide(
                 positions = gestureToRecord.positions,
                 durationMillis = gestureToRecord.durationMillis,
-                recognizer = "shape-matching",
-                committedWord = suggestions.firstOrNull()?.toString().orEmpty(),
-                candidates = suggestions.map { suggestion -> suggestion.toString() },
+                recognizer = activeRecognizer?.name.orEmpty(),
+                committedWord = suggestions.firstOrNull().orEmpty(),
+                candidates = suggestions,
             )
         }
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.glideTypingManager
 import dev.patrickgold.florisboard.app.enumDisplayEntriesOf
+import dev.patrickgold.florisboard.ime.text.gestures.GlideRecognizer
 import dev.patrickgold.florisboard.ime.text.gestures.SwipeAction
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
 import dev.patrickgold.jetpref.datastore.ui.DialogSliderPreference
@@ -70,6 +71,12 @@ fun GesturesScreen() = FlorisScreen {
                 prefs.glide.enabled,
                 title = stringRes(R.string.pref__glide__enabled__label),
                 summary = stringRes(R.string.pref__glide__enabled__summary),
+            )
+            ListPreference(
+                prefs.glide.recognizer,
+                title = stringRes(R.string.pref__glide__recognizer__label),
+                entries = enumDisplayEntriesOf(GlideRecognizer::class),
+                enabledIf = { prefs.glide.enabled isEqualTo true },
             )
             SwitchPreference(
                 prefs.glide.showTrail,

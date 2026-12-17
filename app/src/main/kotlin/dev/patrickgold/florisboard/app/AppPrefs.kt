@@ -47,6 +47,7 @@ import dev.patrickgold.florisboard.ime.smartbar.SmartbarLayout
 import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickAction
 import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickActionArrangement
 import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickActionJsonConfig
+import dev.patrickgold.florisboard.ime.text.gestures.GlideRecognizer
 import dev.patrickgold.florisboard.ime.text.gestures.SwipeAction
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.key.KeyHintConfiguration
@@ -345,6 +346,10 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         val enabled = boolean(
             key = "glide__typing_enabled",
             default = true,
+        )
+        val recognizer = enum(
+            key = "glide__recognizer",
+            default = GlideRecognizer.PATH_ALIGNMENT,
         )
         val showTrail = boolean(
             key = "glide__show_trail",

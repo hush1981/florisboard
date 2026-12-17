@@ -39,6 +39,7 @@ import dev.patrickgold.florisboard.ime.smartbar.CandidatesDisplayMode
 import dev.patrickgold.florisboard.ime.smartbar.ExtendedActionsPlacement
 import dev.patrickgold.florisboard.ime.smartbar.IncognitoDisplayMode
 import dev.patrickgold.florisboard.ime.smartbar.SmartbarLayout
+import dev.patrickgold.florisboard.ime.text.gestures.GlideRecognizer
 import dev.patrickgold.florisboard.ime.text.gestures.SwipeAction
 import dev.patrickgold.florisboard.ime.text.key.KeyHintMode
 import dev.patrickgold.florisboard.ime.text.key.UtilityKeyAction
@@ -514,6 +515,20 @@ private val ENUM_DISPLAY_ENTRIES = mapOf<Pair<KClass<*>, String>, @Composable ()
                 label = stringRes(R.string.enum__snygg_level__developer),
                 description = stringRes(R.string.enum__snygg_level__developer__description),
                 showDescriptionOnlyIfSelected = true,
+            )
+        }
+    },
+    GlideRecognizer::class to DEFAULT to {
+        listPrefEntries {
+            entry(
+                key = GlideRecognizer.PATH_ALIGNMENT,
+                label = stringRes(R.string.enum__glide_recognizer__path_alignment),
+                description = stringRes(R.string.enum__glide_recognizer__path_alignment__description),
+            )
+            entry(
+                key = GlideRecognizer.SHAPE_MATCHING,
+                label = stringRes(R.string.enum__glide_recognizer__shape_matching),
+                description = stringRes(R.string.enum__glide_recognizer__shape_matching__description),
             )
         }
     },
