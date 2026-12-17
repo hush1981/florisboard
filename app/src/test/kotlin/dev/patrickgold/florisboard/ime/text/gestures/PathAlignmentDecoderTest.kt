@@ -82,6 +82,68 @@ class PathAlignmentDecoderTest {
         assertTrue(result.accuracy > 0.90, "accuracy ${result.accuracy}")
     }
 
+    private fun bilingualRecognizer(
+        primaryLanguage: String,
+        secondaryLanguage: String,
+        keyCenters: Map<Char, PathAlignmentDecoder.KeyCenter>,
+        handicap: Float = PathAlignmentRecognizer.DEFAULT_SECONDARY_LANGUAGE_HANDICAP,
+    ): PathAlignmentRecognizer {
+        val primaryModel = loadModel(primaryLanguage)
+        val secondaryModel = loadModel(secondaryLanguage)
+        return PathAlignmentRecognizer(
+            primaryModel, PathAlignmentDecoder(keyCenters, keyWidth, primaryModel),
+            secondaryModel, PathAlignmentDecoder(keyCenters, keyWidth, secondaryModel),
+            secondaryLanguageHandicap = handicap,
+        )
+    }
+
+    @Test
+    fun `German stays accurate with English as second language`() {
+        val result = evaluate(
+            loadModel("de"), germanKeyCenters, keyWidth, loadSentences("de"), SwipeStyle.NORMAL,
+            recognizer = bilingualRecognizer("de", "en", germanKeyCenters),
+        )
+        assertTrue(result.accuracy > 0.90, "accuracy ${result.accuracy}")
+    }
+
+    @Test
+    fun `English sentences are recognized as second language on a German keyboard`() {
+        val result = evaluate(
+            loadModel("en"), germanKeyCenters, keyWidth, loadSentences("en"), SwipeStyle.NORMAL,
+            recognizer = bilingualRecognizer("de", "en", germanKeyCenters),
+        )
+        assertTrue(result.accuracy > 0.70, "accuracy ${result.accuracy}")
+    }
+
+    @Test
+    fun `report for the second language`() {
+        val reportPath = System.getenv("GLIDE_BILINGUAL_REPORT") ?: return
+        val report = StringBuilder()
+        for (handicap in listOf(2.0f, 3.0f, 4.0f, 5.0f, 6.0f)) {
+            val german = evaluate(
+                loadModel("de"), germanKeyCenters, keyWidth, loadSentences("de"), SwipeStyle.NORMAL,
+                recognizer = bilingualRecognizer("de", "en", germanKeyCenters, handicap),
+            )
+            val english = evaluate(
+                loadModel("en"), germanKeyCenters, keyWidth, loadSentences("en"), SwipeStyle.NORMAL,
+                recognizer = bilingualRecognizer("de", "en", germanKeyCenters, handicap),
+            )
+            report.appendLine("handicap=%.1f german top1=%.3f top3=%.3f | english top1=%.3f top3=%.3f".format(
+                handicap, german.accuracy, german.topThreeAccuracy, english.accuracy, english.topThreeAccuracy,
+            ))
+            if (handicap == 4.0f) {
+                report.appendLine("   german errors: " + german.errors.take(50).joinToString(" "))
+                report.appendLine("   english errors: " + english.errors.take(50).joinToString(" "))
+            }
+        }
+        val germanOnly = evaluate(loadModel("de"), germanKeyCenters, keyWidth, loadSentences("de"), SwipeStyle.NORMAL)
+        val englishOnGermanKeys = evaluate(loadModel("en"), germanKeyCenters, keyWidth, loadSentences("en"), SwipeStyle.NORMAL)
+        report.appendLine("german only: top1=%.3f | english only on German keys: top1=%.3f".format(
+            germanOnly.accuracy, englishOnGermanKeys.accuracy,
+        ))
+        File(reportPath).writeText(report.toString())
+    }
+
     /**
      * Replays a glide recording exported from the app (environment variable GLIDE_REPLAY_FILE) and writes what
      * the path alignment recognizer makes of each gesture next to what was committed at the time.
@@ -97,21 +159,30 @@ class PathAlignmentDecoderTest {
             var correctCount = 0
             var topThreeCount = 0
             var replayDecoder: PathAlignmentDecoder? = null
+            var secondaryDecoderForLayoutRecord: Pair<PathAlignmentDecoder, GlideLanguageModel>? = null
             var replayModel: GlideLanguageModel? = null
             var contextWord = ""
             val wrongWords = ArrayList<String>()
             for (line in File(recordingPath).readLines()) {
                 if (line.contains("\"type\":\"layout\"")) {
                     val (layoutDecoder, layoutModel) = decoderForLayoutRecord(line, parameters)
+                    secondaryDecoderForLayoutRecord = decoderForLayoutRecord(line, parameters, languageOverride = "en")
                     replayDecoder = layoutDecoder
                     replayModel = layoutModel
                     contextWord = ""
                 } else if (line.contains("\"type\":\"glide\"")) {
                     val intendedWord = intendedWords?.getOrNull(glideIndex++) ?: "?"
                     val (pointXs, pointYs) = pointsOfGlideRecord(line)
-                    val candidates = replayDecoder!!.decode(
-                        pointXs, pointYs, pointXs.size, replayModel!!.contextWordIdFor(contextWord), 5,
-                    )
+                    val candidates = if (parameterName == "bilingual") {
+                        PathAlignmentRecognizer(
+                            replayModel!!, replayDecoder!!,
+                            secondaryDecoderForLayoutRecord!!.second, secondaryDecoderForLayoutRecord!!.first,
+                        ).decode(pointXs, pointYs, pointXs.size, contextWord, 5)
+                    } else {
+                        replayDecoder!!.decode(
+                            pointXs, pointYs, pointXs.size, replayModel!!.contextWordIdFor(contextWord), 5,
+                        )
+                    }
                     contextWord = if (intendedWord != "?") intendedWord else candidates.firstOrNull()?.word.orEmpty()
                     if (intendedWord != "?") {
                         labelledCount++
@@ -233,6 +304,7 @@ class PathAlignmentDecoderTest {
 
 private val replayParameterSets = listOf(
     "default" to PathAlignmentDecoder.Parameters(),
+    "bilingual" to PathAlignmentDecoder.Parameters(),
     "noshoot" to PathAlignmentDecoder.Parameters(maxOvershoot = 0f),
     "shoot0.25" to PathAlignmentDecoder.Parameters(overshootWeight = 0.25f),
     "shoot1.0" to PathAlignmentDecoder.Parameters(overshootWeight = 1.0f),
@@ -264,8 +336,9 @@ private val modelsByLanguage = HashMap<String, GlideLanguageModel>()
 private fun decoderForLayoutRecord(
     line: String,
     parameters: PathAlignmentDecoder.Parameters,
+    languageOverride: String? = null,
 ): Pair<PathAlignmentDecoder, GlideLanguageModel> {
-    val language = Regex("\"locale\":\"([a-z]+)").find(line)!!.groupValues[1]
+    val language = languageOverride ?: Regex("\"locale\":\"([a-z]+)").find(line)!!.groupValues[1]
     val keyCenters = LinkedHashMap<Char, PathAlignmentDecoder.KeyCenter>()
     val keyWidths = ArrayList<Float>()
     for (keyMatch in keyRecordPattern.findAll(line)) {
@@ -331,6 +404,7 @@ private fun evaluate(
     style: SwipeStyle,
     parameters: PathAlignmentDecoder.Parameters = PathAlignmentDecoder.Parameters(),
     useContext: Boolean = true,
+    recognizer: PathAlignmentRecognizer? = null,
 ): EvaluationResult {
     val decoder = PathAlignmentDecoder(keyCenters, keyWidth, model, parameters)
     val random = Random(42)
@@ -359,7 +433,8 @@ private fun evaluate(
             val isSentenceStart = model.contextWordIdFor(textBefore) == GlideLanguageModel.SENTENCE_START_ID
             val (pointXs, pointYs) = simulateSwipe(wordKeyCenters, keyWidth, style, random)
             val startNanos = System.nanoTime()
-            val candidates = decoder.decode(pointXs, pointYs, pointXs.size, previousWordId, 8)
+            val candidates = recognizer?.decode(pointXs, pointYs, pointXs.size, textBefore, 8)
+                ?: decoder.decode(pointXs, pointYs, pointXs.size, previousWordId, 8)
             decodeNanos += System.nanoTime() - startNanos
             wordCount++
             // The keyboard capitalises the first word of a sentence by itself

@@ -351,6 +351,10 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "glide__recognizer",
             default = GlideRecognizer.PATH_ALIGNMENT,
         )
+        val secondaryLanguage = boolean(
+            key = "glide__secondary_language",
+            default = true,
+        )
         val showTrail = boolean(
             key = "glide__show_trail",
             default = true,

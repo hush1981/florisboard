@@ -20,6 +20,7 @@ import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.editorInstance
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.InputAttributes
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
 import dev.patrickgold.florisboard.keyboardManager
@@ -41,6 +42,7 @@ import kotlin.math.min
 class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     companion object {
         private const val MAX_SUGGESTION_COUNT = 8
+        private const val SENTENCE_END_CHARACTERS = ".!?"
     }
 
     private val prefs by FlorisPreferenceStore
@@ -81,7 +83,9 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         val recognizer = prefs.glide.recognizer.get()
         val classifier = when (recognizer) {
             GlideRecognizer.SHAPE_MATCHING -> shapeMatchingClassifier
-            GlideRecognizer.PATH_ALIGNMENT -> pathAlignmentClassifier
+            GlideRecognizer.PATH_ALIGNMENT -> pathAlignmentClassifier.also { classifier ->
+                classifier.secondaryLanguageEnabled = prefs.glide.secondaryLanguage.get()
+            }
         }
         if (recognizer != activeRecognizer) {
             activeRecognizer = recognizer
@@ -109,7 +113,12 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         val textBeforeCursor = textBeforeCursor()
         launchOnClassifier {
             pathAlignmentClassifierIfActive()?.textBeforeCursor = textBeforeCursor
-            updateSuggestions(MAX_SUGGESTION_COUNT, commit = true, gestureToRecord = gestureToRecord)
+            updateSuggestions(
+                MAX_SUGGESTION_COUNT,
+                commit = true,
+                gestureToRecord = gestureToRecord,
+                textBeforeCursor = textBeforeCursor,
+            )
             activeClassifier().clear()
         }
     }
@@ -193,6 +202,26 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     }
 
     /**
+     * A glided word is separated from the text before it by a space that is only inserted together with the
+     * word. Right after the end of a sentence ("gut.") the editor therefore does not ask for a capital letter yet,
+     * and auto-capitalization would not apply to the glided word. This does it for that case.
+     */
+    private fun capitalizedAfterSentenceEnd(word: String, textBeforeCursor: String?): String {
+        if (textBeforeCursor == null || word.isEmpty() || !word[0].isLowerCase()) {
+            return word
+        }
+        val lastCharacter = textBeforeCursor.lastOrNull() ?: return word
+        val primaryLocale = subtypeManager.activeSubtype.primaryLocale
+        val mayCapitalize = prefs.correction.autoCapitalization.get() &&
+            primaryLocale.supportsCapitalization &&
+            editorInstance.activeInfo.inputAttributes.capsMode != InputAttributes.CapsMode.NONE
+        if (!mayCapitalize || lastCharacter !in SENTENCE_END_CHARACTERS) {
+            return word
+        }
+        return word.replaceFirstChar { firstChar -> firstChar.titlecase(primaryLocale.base) }
+    }
+
+    /**
      * Asks gesture classifier for suggestions and then passes that on to the smartbar.
      * Also commits the most confident suggestion if [commit] is set. Must run on the classifier worker.
      * NB: only fetches [MAX_SUGGESTION_COUNT] suggestions.
@@ -201,6 +230,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         maxSuggestionsToShow: Int,
         commit: Boolean,
         gestureToRecord: RecordedGesture? = null,
+        textBeforeCursor: String? = null,
     ) {
         val classifier = activeClassifier()
         if (!classifier.ready) {
@@ -234,7 +264,8 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
 
             nlpManager.suggestDirectly(suggestionList)
             if (commit && suggestions.isNotEmpty()) {
-                val committedWord = keyboardManager.fixCase(suggestions.first())
+                val wordToCommit = capitalizedAfterSentenceEnd(suggestions.first(), textBeforeCursor)
+                val committedWord = keyboardManager.fixCase(wordToCommit)
                 nlpManager.setGlideAlternatives(
                     committedWord = committedWord,
                     alternatives = buildList {
@@ -244,7 +275,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
                         addAll(suggestionList)
                     },
                 )
-                keyboardManager.commitGesture(suggestions.first())
+                keyboardManager.commitGesture(wordToCommit)
             }
         }
     }

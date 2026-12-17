@@ -23,11 +23,14 @@ import dev.patrickgold.florisboard.nlpManager
 
 /**
  * Glide recognizer that aligns the gesture with the path of each word and takes the previous word into account,
- * see [PathAlignmentDecoder] and [GlideLanguageModel]. Not thread-safe.
+ * see [PathAlignmentRecognizer], [PathAlignmentDecoder] and [GlideLanguageModel]. Not thread-safe.
  */
 class PathAlignmentGlideTypingClassifier(context: Context) : GlideTypingClassifier {
     companion object {
         private const val INITIAL_POINT_CAPACITY = 256
+
+        /** The language that can be recognized along with a main language. */
+        private val SecondaryLanguageByLanguage = mapOf("de" to "en", "en" to "de")
 
         private fun languageModelAssetPath(language: String) = "ime/glide/$language.fglm"
     }
@@ -41,16 +44,24 @@ class PathAlignmentGlideTypingClassifier(context: Context) : GlideTypingClassifi
 
     private var layoutKeys: List<TextKey> = emptyList()
     private var layoutSubtype: Subtype? = null
-    private var decoder: PathAlignmentDecoder? = null
-    private var decoderGeometry: DecoderGeometry? = null
-    private var languageModel: GlideLanguageModel? = null
-    private var languageModelLanguage: String? = null
+    private var recognizer: PathAlignmentRecognizer? = null
+    private var recognizerSetup: RecognizerSetup? = null
+    private val languageModelsByLanguage = HashMap<String, GlideLanguageModel>()
 
     /** The text before the cursor at the time of the gesture, null if it is not known. */
     var textBeforeCursor: String? = null
 
+    /** Whether words of the second language (see [SecondaryLanguageByLanguage]) are recognized as well. */
+    var secondaryLanguageEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                buildRecognizer()
+            }
+        }
+
     override val ready: Boolean
-        get() = decoder != null
+        get() = recognizer != null
 
     override fun addGesturePoint(position: GlideTypingGesture.Detector.Position) {
         if (pointCount == pointXs.size) {
@@ -65,21 +76,21 @@ class PathAlignmentGlideTypingClassifier(context: Context) : GlideTypingClassifi
     override fun setLayout(keyViews: List<TextKey>, subtype: Subtype) {
         layoutKeys = keyViews.toList()
         layoutSubtype = subtype
-        buildDecoder()
+        buildRecognizer()
     }
 
     override fun setWordData(subtype: Subtype) {
-        if (decoder == null && layoutSubtype == subtype) {
-            buildDecoder()
+        if (recognizer == null && layoutSubtype == subtype) {
+            buildRecognizer()
         }
     }
 
     /**
-     * Builds the decoder for the current layout, unless the keys are still where they were when the current
-     * decoder was built. The same keys are passed in again whenever the keyboard is laid out, and they only have
-     * their final position after the first layout pass.
+     * Builds the recognizer for the current layout, unless the keys are still where they were when the current
+     * recognizer was built. The same keys are passed in again whenever the keyboard is laid out, and they only
+     * have their final position after the first layout pass.
      */
-    private fun buildDecoder() {
+    private fun buildRecognizer() {
         val subtype = layoutSubtype ?: return
         val keyCentersByCharacter = LinkedHashMap<Char, PathAlignmentDecoder.KeyCenter>()
         val keyWidths = ArrayList<Float>()
@@ -95,49 +106,56 @@ class PathAlignmentGlideTypingClassifier(context: Context) : GlideTypingClassifi
         keyWidths.sort()
         val keyWidth = keyWidths.getOrElse(keyWidths.size / 2) { 0f }
         if (keyCentersByCharacter.size < 2 || keyWidth <= 0f) {
-            decoder = null
+            recognizer = null
             return
         }
-        val geometry = DecoderGeometry(subtype.primaryLocale.language, keyCentersByCharacter, keyWidth)
-        if (decoder != null && geometry == decoderGeometry) {
+        val language = subtype.primaryLocale.language
+        val setup = RecognizerSetup(language, keyCentersByCharacter, keyWidth, secondaryLanguageEnabled)
+        if (recognizer != null && setup == recognizerSetup) {
             return
         }
-        decoder = null
-        val model = languageModelFor(subtype) ?: return
-        decoder = PathAlignmentDecoder(keyCentersByCharacter, keyWidth, model)
-        decoderGeometry = geometry
+        recognizer = null
+        val primaryModel = languageModelFor(language, subtype) ?: return
+        val secondaryModel = SecondaryLanguageByLanguage[language]
+            ?.takeIf { secondaryLanguageEnabled }
+            ?.let { secondaryLanguage -> languageModelFor(secondaryLanguage, subtype = null) }
+        recognizer = PathAlignmentRecognizer(
+            primaryModel = primaryModel,
+            primaryDecoder = PathAlignmentDecoder(keyCentersByCharacter, keyWidth, primaryModel),
+            secondaryModel = secondaryModel,
+            secondaryDecoder = secondaryModel?.let { model -> PathAlignmentDecoder(keyCentersByCharacter, keyWidth, model) },
+        )
+        recognizerSetup = setup
     }
 
-    private data class DecoderGeometry(
+    private data class RecognizerSetup(
         val language: String,
         val keyCentersByCharacter: Map<Char, PathAlignmentDecoder.KeyCenter>,
         val keyWidth: Float,
+        val secondaryLanguageEnabled: Boolean,
     )
 
     /**
-     * Loads the language model of the subtype's language. Languages without a model file fall back to the plain
-     * word list of the subtype, which may still be loading (null is returned then).
+     * Loads the language model of a language. Languages without a model file fall back to the plain word list of
+     * the [subtype] if one is given; that list may still be loading (null is returned then).
      */
-    private fun languageModelFor(subtype: Subtype): GlideLanguageModel? {
-        val language = subtype.primaryLocale.language
-        languageModel?.let { cachedModel ->
-            if (languageModelLanguage == language) {
-                return cachedModel
-            }
-        }
+    private fun languageModelFor(language: String, subtype: Subtype?): GlideLanguageModel? {
+        languageModelsByLanguage[language]?.let { cachedModel -> return cachedModel }
         val loadedModel = runCatching {
             appContext.assets.open(languageModelAssetPath(language)).use { inputStream ->
                 GlideLanguageModel.read(inputStream)
             }
         }.getOrNull() ?: run {
+            if (subtype == null) {
+                return null
+            }
             val wordList = nlpManager.getListOfWords(subtype)
             if (wordList.isEmpty()) {
                 return null
             }
             GlideLanguageModel.fromWordWeights(wordList) { word -> nlpManager.getFrequencyForWord(subtype, word) * 255.0 }
         }
-        languageModel = loadedModel
-        languageModelLanguage = language
+        languageModelsByLanguage[language] = loadedModel
         return loadedModel
     }
 
@@ -149,11 +167,8 @@ class PathAlignmentGlideTypingClassifier(context: Context) : GlideTypingClassifi
     }
 
     override fun getSuggestions(maxSuggestionCount: Int, gestureCompleted: Boolean): List<CharSequence> {
-        val activeDecoder = decoder ?: return emptyList()
-        val model = languageModel ?: return emptyList()
-        val previousWordId = textBeforeCursor?.let { text -> model.contextWordIdFor(text) }
-            ?: GlideLanguageModel.UNKNOWN_WORD_ID
-        return activeDecoder.decode(pointXs, pointYs, pointCount, previousWordId, maxSuggestionCount)
+        val activeRecognizer = recognizer ?: return emptyList()
+        return activeRecognizer.decode(pointXs, pointYs, pointCount, textBeforeCursor, maxSuggestionCount)
             .map { candidate -> candidate.word }
     }
 

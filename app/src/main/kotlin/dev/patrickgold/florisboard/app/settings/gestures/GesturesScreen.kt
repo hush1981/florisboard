@@ -79,6 +79,14 @@ fun GesturesScreen() = FlorisScreen {
                 enabledIf = { prefs.glide.enabled isEqualTo true },
             )
             SwitchPreference(
+                prefs.glide.secondaryLanguage,
+                title = stringRes(R.string.pref__glide__secondary_language__label),
+                summary = stringRes(R.string.pref__glide__secondary_language__summary),
+                enabledIf = {
+                    prefs.glide.enabled isEqualTo true && prefs.glide.recognizer isEqualTo GlideRecognizer.PATH_ALIGNMENT
+                },
+            )
+            SwitchPreference(
                 prefs.glide.showTrail,
                 title = stringRes(R.string.pref__glide__show_trail__label),
                 summary = stringRes(R.string.pref__glide__show_trail__summary),

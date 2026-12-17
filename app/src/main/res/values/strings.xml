@@ -537,6 +537,8 @@
     <string name="enum__glide_recognizer__path_alignment__description" comment="Enum value description">Follows the path of the finger through the keys and takes the previous word into account</string>
     <string name="enum__glide_recognizer__shape_matching" comment="Enum value label">Shape matching (classic)</string>
     <string name="enum__glide_recognizer__shape_matching__description" comment="Enum value description">Compares the shape and position of the gesture with each word, without context</string>
+    <string name="pref__glide__secondary_language__label" comment="Preference title">German and English together</string>
+    <string name="pref__glide__secondary_language__summary" comment="Preference summary">Also recognizes English words while typing German and German words while typing English. The main language wins in doubt. Path alignment recognizer only</string>
     <string name="pref__glide__show_trail__label" comment="Preference title">Show glide trail</string>
     <string name="pref__glide__show_trail__summary" comment="Preference summary">Will disappear after each word</string>
     <string name="pref__glide_trail_fade_duration">Glide trail fade time</string>
