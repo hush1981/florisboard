@@ -21,6 +21,7 @@ import androidx.collection.LruCache
 import androidx.collection.SparseArrayCompat
 import androidx.collection.set
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.keyboard.CaseSelector
 import dev.patrickgold.florisboard.ime.keyboard.KeyData
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
@@ -37,7 +38,27 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 private fun TextKey.baseCode(): Int {
-    return (data as? KeyData)?.code ?: KeyCode.UNSPECIFIED
+    return when (val keyData = data) {
+        is KeyData -> keyData.code
+        // Keys like the German sharp s define their lowercase and uppercase letter separately
+        is CaseSelector -> (keyData.lower as? KeyData)?.code ?: KeyCode.UNSPECIFIED
+        else -> KeyCode.UNSPECIFIED
+    }
+}
+
+/**
+ * Finds the key a [character] of a word is typed with. Words may be capitalised (e.g. German nouns) and may contain
+ * letters which have no own key on the active layout: "ß" is reached through the "s" key, accented letters through
+ * their base letter (e.g. the "e" key instead of "é").
+ */
+private fun findKeyForCharacter(character: Char, keysByCharacter: SparseArrayCompat<TextKey>): TextKey? {
+    val lowercaseCharacter = Character.toLowerCase(character)
+    keysByCharacter[lowercaseCharacter.code]?.let { return it }
+    if (lowercaseCharacter == 'ß') {
+        return keysByCharacter['s'.code]
+    }
+    val baseCharacter = Normalizer.normalize(lowercaseCharacter.toString(), Normalizer.Form.NFD)[0]
+    return keysByCharacter[baseCharacter.code]
 }
 
 /**
@@ -150,7 +171,12 @@ class StatisticalGlideTypingClassifier(context: Context) : GlideTypingClassifier
             return
         }
 
-        this.words = nlpManager.getListOfWords(subtype)
+        val wordsForSubtype = nlpManager.getListOfWords(subtype)
+        if (wordsForSubtype.isEmpty()) {
+            // The word list is still being preloaded, try again with the next layout pass.
+            return
+        }
+        this.words = wordsForSubtype
 
         this.wordDataSubtype = subtype
         if (wordDataSubtype == layoutSubtype) {
@@ -373,23 +399,15 @@ class StatisticalGlideTypingClassifier(context: Context) : GlideTypingClassifier
                 word: String,
                 keysByCharacter: SparseArrayCompat<TextKey>,
             ): Pair<Int, Int>? {
-                val firstLetter = word[0]
-                val lastLetter = word[word.length - 1]
-                val firstBaseChar = Normalizer.normalize(firstLetter.toString(), Normalizer.Form.NFD)[0]
-                val lastBaseChar = Normalizer.normalize(lastLetter.toString(), Normalizer.Form.NFD)[0]
-                return when {
-                    keysByCharacter.indexOfKey(firstBaseChar.code) < 0 || keysByCharacter.indexOfKey(lastBaseChar.code) < 0 -> {
-                        null
-                    }
-                    else -> {
-                        val firstKey = keysByCharacter[firstBaseChar.code]
-                        val lastKey = keysByCharacter[lastBaseChar.code]
-                        if (firstKey != null && lastKey != null) {
-                            firstKey.baseCode() to lastKey.baseCode()
-                        } else {
-                            null
-                        }
-                    }
+                if (word.isEmpty()) {
+                    return null
+                }
+                val firstKey = findKeyForCharacter(word[0], keysByCharacter)
+                val lastKey = findKeyForCharacter(word[word.length - 1], keysByCharacter)
+                return if (firstKey != null && lastKey != null) {
+                    firstKey.baseCode() to lastKey.baseCode()
+                } else {
+                    null
                 }
             }
 
@@ -452,15 +470,7 @@ class StatisticalGlideTypingClassifier(context: Context) : GlideTypingClassifier
                 // Add points for each key
                 for (c in word) {
                     val lc = Character.toLowerCase(c)
-                    var key = keysByCharacter[lc.code]
-                    if (key == null) {
-                        // Try finding the base character instead, e.g., the "e" key instead of "é"
-                        val baseCharacter: Char = Normalizer.normalize(lc.toString(), Normalizer.Form.NFD)[0]
-                        key = keysByCharacter[baseCharacter.code]
-                        if (key == null) {
-                            continue
-                        }
-                    }
+                    val key = findKeyForCharacter(lc, keysByCharacter) ?: continue
                     val visibleBoundsCenter = key.visibleBounds.center
 
                     // We adda little loop on  the key for duplicate letters

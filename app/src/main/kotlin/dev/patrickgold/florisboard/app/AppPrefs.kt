@@ -340,9 +340,11 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
 
     val glide = Glide()
     inner class Glide {
+        // The key differs from upstream ("glide__enabled") on purpose: upstream hid the switch and stored it as
+        // off, so settings or backups coming from an upstream install would silently turn glide typing off here.
         val enabled = boolean(
-            key = "glide__enabled",
-            default = false,
+            key = "glide__typing_enabled",
+            default = true,
         )
         val showTrail = boolean(
             key = "glide__show_trail",

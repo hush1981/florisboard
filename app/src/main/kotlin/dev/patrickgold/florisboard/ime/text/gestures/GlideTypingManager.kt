@@ -25,9 +25,11 @@ import dev.patrickgold.florisboard.nlpManager
 import dev.patrickgold.florisboard.subtypeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 
 /**
@@ -45,28 +47,54 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     private val subtypeManager by context.subtypeManager()
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    private var glideTypingClassifier = StatisticalGlideTypingClassifier(context)
+
+    /**
+     * The classifier is not thread-safe and parts of its work are expensive (indexing the word list, classifying a
+     * gesture). All access is therefore queued on a single background worker in the order the events came in, which
+     * keeps the main thread free and the points of two gestures apart.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val classifierDispatcher = Dispatchers.Default.limitedParallelism(1)
+    private val glideTypingClassifier = StatisticalGlideTypingClassifier(context)
+    private val isPreviewPending = AtomicBoolean(false)
     private var lastTime = System.currentTimeMillis()
 
+    private fun launchOnClassifier(action: suspend () -> Unit) {
+        scope.launch(classifierDispatcher) { action() }
+    }
+
     override fun onGlideComplete(data: GlideTypingGesture.Detector.PointerData) {
-        updateSuggestionsAsync(MAX_SUGGESTION_COUNT, true) {
+        launchOnClassifier {
+            updateSuggestions(MAX_SUGGESTION_COUNT, commit = true)
             glideTypingClassifier.clear()
         }
     }
 
     override fun onGlideCancelled() {
-        glideTypingClassifier.clear()
+        launchOnClassifier {
+            glideTypingClassifier.clear()
+        }
     }
 
     override fun onGlideAddPoint(point: GlideTypingGesture.Detector.Position) {
         val normalized = GlideTypingGesture.Detector.Position(point.x, point.y)
-
-        this.glideTypingClassifier.addGesturePoint(normalized)
+        launchOnClassifier {
+            glideTypingClassifier.addGesturePoint(normalized)
+        }
 
         val time = System.currentTimeMillis()
         if (prefs.glide.showPreview.get() && time - lastTime > prefs.glide.previewRefreshDelay.get()) {
-            updateSuggestionsAsync(1, false) {}
             lastTime = time
+            // Skip this preview if the previous one has not been computed yet, else the worker would fall behind
+            if (isPreviewPending.compareAndSet(false, true)) {
+                launchOnClassifier {
+                    try {
+                        updateSuggestions(1, commit = false)
+                    } finally {
+                        isPreviewPending.set(false)
+                    }
+                }
+            }
         }
     }
 
@@ -75,42 +103,64 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
      */
     fun setLayout(keys: List<TextKey>) {
         if (keys.isNotEmpty()) {
-            glideTypingClassifier.setLayout(keys, subtypeManager.activeSubtype)
+            val subtype = subtypeManager.activeSubtype
+            launchOnClassifier {
+                glideTypingClassifier.setLayout(keys, subtype)
+            }
         }
     }
 
     /**
-     * Asks gesture classifier for suggestions and then passes that on to the smartbar.
-     * Also commits the most confident suggestion if [commit] is set. All happens on an async executor.
-     * NB: only fetches [MAX_SUGGESTION_COUNT] suggestions.
-     *
-     * @param callback Called when this function completes. Takes a boolean, which indicates if suggestions
-     * were successfully set.
+     * Many German words exist both as a lowercase word and as a capitalised noun ("essen" / "Essen"), but a word list
+     * can only guess which one was meant. The capitalised spelling is therefore offered as the first alternative.
      */
-    private fun updateSuggestionsAsync(maxSuggestionsToShow: Int, commit: Boolean, callback: (Boolean) -> Unit) {
+    private fun capitalizedAlternativeFor(committedWord: String): String? {
+        val primaryLocale = subtypeManager.activeSubtype.primaryLocale
+        if (primaryLocale.language != "de" || committedWord.isEmpty() || !committedWord[0].isLowerCase()) {
+            return null
+        }
+        return committedWord.replaceFirstChar { firstChar -> firstChar.titlecase(primaryLocale.base) }
+    }
+
+    /**
+     * Asks gesture classifier for suggestions and then passes that on to the smartbar.
+     * Also commits the most confident suggestion if [commit] is set. Must run on the classifier worker.
+     * NB: only fetches [MAX_SUGGESTION_COUNT] suggestions.
+     */
+    private suspend fun updateSuggestions(maxSuggestionsToShow: Int, commit: Boolean) {
         if (!glideTypingClassifier.ready) {
-            callback.invoke(false)
+            // The word list may not have been loaded yet when the layout was set, so ask for it again.
+            glideTypingClassifier.setWordData(subtypeManager.activeSubtype)
+        }
+        if (!glideTypingClassifier.ready) {
             return
         }
 
-        scope.launch(Dispatchers.Default) {
-            val suggestions = glideTypingClassifier.getSuggestions(MAX_SUGGESTION_COUNT, true)
+        val suggestions = glideTypingClassifier.getSuggestions(MAX_SUGGESTION_COUNT, true)
 
-            withContext(Dispatchers.Main) {
-                val suggestionList = buildList {
-                    suggestions.subList(
-                        1.coerceAtMost(min(commit.compareTo(false), suggestions.size)),
-                        maxSuggestionsToShow.coerceAtMost(suggestions.size)
-                    ).map { keyboardManager.fixCase(it) }.forEach {
-                        add(WordSuggestionCandidate(it, confidence = 1.0))
-                    }
+        withContext(Dispatchers.Main) {
+            val suggestionList = buildList {
+                suggestions.subList(
+                    1.coerceAtMost(min(commit.compareTo(false), suggestions.size)),
+                    maxSuggestionsToShow.coerceAtMost(suggestions.size)
+                ).map { keyboardManager.fixCase(it) }.forEach {
+                    add(WordSuggestionCandidate(it, confidence = 1.0))
                 }
+            }
 
-                nlpManager.suggestDirectly(suggestionList)
-                if (commit && suggestions.isNotEmpty()) {
-                    keyboardManager.commitGesture(suggestions.first())
-                }
-                callback.invoke(true)
+            nlpManager.suggestDirectly(suggestionList)
+            if (commit && suggestions.isNotEmpty()) {
+                val committedWord = keyboardManager.fixCase(suggestions.first())
+                nlpManager.setGlideAlternatives(
+                    committedWord = committedWord,
+                    alternatives = buildList {
+                        capitalizedAlternativeFor(committedWord)?.let { capitalizedWord ->
+                            add(WordSuggestionCandidate(capitalizedWord, confidence = 1.0))
+                        }
+                        addAll(suggestionList)
+                    },
+                )
+                keyboardManager.commitGesture(suggestions.first())
             }
         }
     }

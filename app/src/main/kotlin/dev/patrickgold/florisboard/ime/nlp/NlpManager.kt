@@ -72,10 +72,19 @@ class NlpManager(context: Context) {
     // lock unnecessary because values constant
     private val providersForceSuggestionOn = mutableMapOf<String, Boolean>()
 
+    private val preloadGuard = Mutex()
+
     private val internalSuggestionsGuard = Mutex()
     private var internalSuggestions by Delegates.observable(SystemClock.uptimeMillis() to listOf<SuggestionCandidate>()) { _, _, _ ->
         scope.launch { assembleCandidates() }
     }
+
+    /**
+     * The word last committed by glide typing together with the other words the gesture could have meant. They are
+     * offered as long as the committed word is still the composing word, so it can be swapped with a single tap.
+     */
+    @Volatile
+    private var pendingGlideAlternatives: GlideAlternatives? = null
 
     private val _activeCandidatesFlow = MutableStateFlow(listOf<SuggestionCandidate>())
     val activeCandidatesFlow = _activeCandidatesFlow.asStateFlow()
@@ -141,12 +150,19 @@ class NlpManager(context: Context) {
     fun preload(subtype: Subtype) {
         scope.launch {
             emojiSuggestionProvider.preload(subtype)
-            providers.withLock { providers ->
-                subtype.nlpProviders.forEach { _, providerId ->
-                    providers[providerId]?.let { provider ->
-                        provider.createIfNecessary()
-                        provider.preload(subtype)
+            // Preloading may take seconds (dictionaries), so it must not happen while holding the providers lock:
+            // glide typing asks the providers for words from the main thread and would freeze the keyboard.
+            val providersToPreload = providers.withLock { providers ->
+                buildList {
+                    subtype.nlpProviders.forEach { _, providerId ->
+                        providers[providerId]?.let { provider -> add(provider) }
                     }
+                }
+            }
+            preloadGuard.withLock {
+                for (provider in providersToPreload) {
+                    provider.createIfNecessary()
+                    provider.preload(subtype)
                 }
             }
         }
@@ -225,15 +241,36 @@ class NlpManager(context: Context) {
                     )
                 }
             }
+            val glideAlternatives = glideAlternativesFor(content)
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
                     internalSuggestions = reqTime to buildList {
                         addAll(emojiSuggestions)
                         addAll(suggestions)
+                        if (isEmpty()) {
+                            addAll(glideAlternatives)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Remembers the [alternatives] of a glide typing gesture which has just committed [committedWord].
+     */
+    fun setGlideAlternatives(committedWord: String, alternatives: List<SuggestionCandidate>) {
+        pendingGlideAlternatives = GlideAlternatives(committedWord, alternatives)
+    }
+
+    private fun glideAlternativesFor(content: EditorContent): List<SuggestionCandidate> {
+        val glideAlternatives = pendingGlideAlternatives ?: return emptyList()
+        if (content.composingText != glideAlternatives.committedWord) {
+            // The user moved on (typed, deleted, moved the cursor or picked an alternative)
+            pendingGlideAlternatives = null
+            return emptyList()
+        }
+        return glideAlternatives.alternatives
     }
 
     fun suggestDirectly(suggestions: List<SuggestionCandidate>) {
@@ -334,6 +371,11 @@ class NlpManager(context: Context) {
         debugOverlaySuggestionsInfos.evictAll()
         debugOverlayVersion.postValue(version)
     }
+
+    private data class GlideAlternatives(
+        val committedWord: String,
+        val alternatives: List<SuggestionCandidate>,
+    )
 
     private class ProviderInstanceWrapper(val provider: NlpProvider) {
         private var isInstanceAlive = AtomicBoolean(false)

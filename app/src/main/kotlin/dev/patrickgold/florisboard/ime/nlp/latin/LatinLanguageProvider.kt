@@ -38,11 +38,18 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // Default user ID used for all subtypes, unless otherwise specified.
         // See `ime/core/Subtype.kt` Line 210 and 211 for the default usage
         const val ProviderId = "org.florisboard.nlp.providers.latin"
+
+        private const val FallbackDictionaryAssetPath = "ime/dict/data.json"
+
+        // Languages which ship their own glide typing word list. All other languages use the fallback list.
+        private val DictionaryAssetPathByLanguage = mapOf(
+            "de" to "ime/dict/de.json",
+        )
     }
 
     private val appContext by context.appContext()
 
-    private val wordData = guardedByLock { mutableMapOf<String, Int>() }
+    private val wordDataByAssetPath = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
     private val wordDataSerializer = MapSerializer(String.serializer(), Int.serializer())
 
     override val providerId = ProviderId
@@ -68,14 +75,27 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // The subtype we get here contains a lot of data, however we are only interested in subtype.primaryLocale and
         // subtype.secondaryLocales.
 
-        wordData.withLock { wordData ->
-            if (wordData.isEmpty()) {
-                // Here we use readText() because the test dictionary is a json dictionary
-                val rawData = appContext.assets.readText("ime/dict/data.json")
-                val jsonData = Json.decodeFromString(wordDataSerializer, rawData)
-                wordData.putAll(jsonData)
-            }
+        val assetPath = dictionaryAssetPathFor(subtype)
+        val isAlreadyLoaded = wordDataByAssetPath.withLock { it.containsKey(assetPath) }
+        if (!isAlreadyLoaded) {
+            // Here we use readText() because the dictionaries are json dictionaries. Parsing happens outside of the
+            // lock so that readers (glide typing asks on the main thread) never have to wait for it.
+            val rawData = appContext.assets.readText(assetPath)
+            val jsonData = Json.decodeFromString(wordDataSerializer, rawData)
+            wordDataByAssetPath.withLock { it[assetPath] = jsonData }
         }
+    }
+
+    private fun dictionaryAssetPathFor(subtype: Subtype): String {
+        return DictionaryAssetPathByLanguage[subtype.primaryLocale.language] ?: FallbackDictionaryAssetPath
+    }
+
+    /**
+     * Returns the word list for the language of given [subtype], or an empty map if it has not been preloaded yet.
+     */
+    private suspend fun wordDataFor(subtype: Subtype): Map<String, Int> {
+        val assetPath = dictionaryAssetPathFor(subtype)
+        return wordDataByAssetPath.withLock { it[assetPath] } ?: emptyMap()
     }
 
     override suspend fun spell(
@@ -137,11 +157,11 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     }
 
     override suspend fun getListOfWords(subtype: Subtype): List<String> {
-        return wordData.withLock { it.keys.toList() }
+        return wordDataFor(subtype).keys.toList()
     }
 
     override suspend fun getFrequencyForWord(subtype: Subtype, word: String): Double {
-        return wordData.withLock { it.getOrDefault(word, 0) / 255.0 }
+        return wordDataFor(subtype).getOrDefault(word, 0) / 255.0
     }
 
     override suspend fun destroy() {
