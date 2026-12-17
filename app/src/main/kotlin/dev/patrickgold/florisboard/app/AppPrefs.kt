@@ -366,6 +366,10 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "glide__immediate_backspace_deletes_word",
             default = true,
         )
+        val recordGestures = boolean(
+            key = "glide__record_gestures",
+            default = false,
+        )
     }
 
     val inputFeedback = InputFeedback()

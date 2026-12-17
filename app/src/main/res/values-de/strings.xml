@@ -419,6 +419,13 @@
     <string name="pref__glide__show_preview">Vorschau während des Gleitens anzeigen</string>
     <string name="pref__glide__immediate_backspace_deletes_word__label">Wort immer löschen</string>
     <string name="pref__glide__immediate_backspace_deletes_word__summary">Löschtaste löscht ganzes Wort nach Glide-Typing-Eingabe</string>
+    <string name="pref__glide_recording__title" comment="Preference group title">Glide-Mitschnitt</string>
+    <string name="pref__glide_recording__enabled__label" comment="Preference title">Wischeingaben mitschneiden</string>
+    <string name="pref__glide_recording__enabled__summary" comment="Preference summary">Speichert die Spur jeder Wischeingabe und die erkannten Wörter auf diesem Gerät, um Erkennungsfehler zu untersuchen. Enthält, was du per Wischen schreibst!</string>
+    <string name="pref__glide_recording__export__label" comment="Preference title">Mitschnitt exportieren</string>
+    <string name="pref__glide_recording__export__summary" comment="Preference summary">Mitschnitt als Datei speichern ({size} KiB aufgezeichnet)</string>
+    <string name="pref__glide_recording__export__success">Mitschnitt exportiert</string>
+    <string name="pref__glide_recording__clear__label" comment="Preference title">Mitschnitt löschen</string>
     <string name="pref__gestures__general_title" comment="Preference group title">Allgemeine Gesten</string>
     <string name="pref__gestures__space_bar_title" comment="Preference group title">Leertaste Gesten</string>
     <string name="pref__gestures__other_title" comment="Preference group title">Andere Gesten / Gesten Schwellenwerte</string>

@@ -539,6 +539,13 @@
     <string name="pref__glide__show_preview">Show preview while glide typing</string>
     <string name="pref__glide__immediate_backspace_deletes_word__label">Always delete word</string>
     <string name="pref__glide__immediate_backspace_deletes_word__summary">Pressing delete right after a glide deletes the whole word</string>
+    <string name="pref__glide_recording__title" comment="Preference group title">Glide recording</string>
+    <string name="pref__glide_recording__enabled__label" comment="Preference title">Record glides</string>
+    <string name="pref__glide_recording__enabled__summary" comment="Preference summary">Stores the path of each glide and the recognized words on this device, to analyse recognition errors. Contains what you type by gliding!</string>
+    <string name="pref__glide_recording__export__label" comment="Preference title">Export recording</string>
+    <string name="pref__glide_recording__export__summary" comment="Preference summary">Save the recording as a file ({size} KiB recorded)</string>
+    <string name="pref__glide_recording__export__success">Recording exported</string>
+    <string name="pref__glide_recording__clear__label" comment="Preference title">Delete recording</string>
     <string name="pref__gestures__general_title" comment="Preference group title">General gestures</string>
     <string name="pref__gestures__space_bar_title" comment="Preference group title">Space bar gestures</string>
     <string name="pref__gestures__other_title" comment="Preference group title">Other gestures / Gesture thresholds</string>

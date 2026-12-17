@@ -56,6 +56,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val classifierDispatcher = Dispatchers.Default.limitedParallelism(1)
     private val glideTypingClassifier = StatisticalGlideTypingClassifier(context)
+    val glideRecorder = GlideRecorder(context)
     private val isPreviewPending = AtomicBoolean(false)
     private var lastTime = System.currentTimeMillis()
 
@@ -64,8 +65,13 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     }
 
     override fun onGlideComplete(data: GlideTypingGesture.Detector.PointerData) {
+        val gestureToRecord = if (prefs.glide.recordGestures.get()) {
+            RecordedGesture(data.positions.toList(), System.currentTimeMillis() - data.startTime)
+        } else {
+            null
+        }
         launchOnClassifier {
-            updateSuggestions(MAX_SUGGESTION_COUNT, commit = true)
+            updateSuggestions(MAX_SUGGESTION_COUNT, commit = true, gestureToRecord = gestureToRecord)
             glideTypingClassifier.clear()
         }
     }
@@ -106,9 +112,26 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
             val subtype = subtypeManager.activeSubtype
             launchOnClassifier {
                 glideTypingClassifier.setLayout(keys, subtype)
+                glideRecorder.setLayout(keys, subtype)
             }
         }
     }
+
+    /**
+     * Called when the word of the last glide was removed again with the delete key.
+     */
+    fun onGlideWordDeleted() {
+        if (prefs.glide.recordGestures.get()) {
+            launchOnClassifier {
+                glideRecorder.recordDeletionOfLastGlide()
+            }
+        }
+    }
+
+    private class RecordedGesture(
+        val positions: List<GlideTypingGesture.Detector.Position>,
+        val durationMillis: Long,
+    )
 
     /**
      * Many German words exist both as a lowercase word and as a capitalised noun ("essen" / "Essen"), but a word list
@@ -127,7 +150,11 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
      * Also commits the most confident suggestion if [commit] is set. Must run on the classifier worker.
      * NB: only fetches [MAX_SUGGESTION_COUNT] suggestions.
      */
-    private suspend fun updateSuggestions(maxSuggestionsToShow: Int, commit: Boolean) {
+    private suspend fun updateSuggestions(
+        maxSuggestionsToShow: Int,
+        commit: Boolean,
+        gestureToRecord: RecordedGesture? = null,
+    ) {
         if (!glideTypingClassifier.ready) {
             // The word list may not have been loaded yet when the layout was set, so ask for it again.
             glideTypingClassifier.setWordData(subtypeManager.activeSubtype)
@@ -137,6 +164,15 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         }
 
         val suggestions = glideTypingClassifier.getSuggestions(MAX_SUGGESTION_COUNT, true)
+        if (gestureToRecord != null) {
+            glideRecorder.recordGlide(
+                positions = gestureToRecord.positions,
+                durationMillis = gestureToRecord.durationMillis,
+                recognizer = "shape-matching",
+                committedWord = suggestions.firstOrNull()?.toString().orEmpty(),
+                candidates = suggestions.map { suggestion -> suggestion.toString() },
+            )
+        }
 
         withContext(Dispatchers.Main) {
             val suggestionList = buildList {

@@ -37,7 +37,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-private fun TextKey.baseCode(): Int {
+internal fun TextKey.baseCode(): Int {
     return when (val keyData = data) {
         is KeyData -> keyData.code
         // Keys like the German sharp s define their lowercase and uppercase letter separately
