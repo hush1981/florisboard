@@ -1,0 +1,167 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "dev.patrickgold.jetpref",
+    "module": "jetpref-datastore-model",
+    "version": "20251119T222500Z-SNAPSHOT",
+    "attributes": {
+      "org.gradle.status": "integration"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.2.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.20"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "datastore-model-metadata.jar",
+          "url": "jetpref-datastore-model-20251119T222500Z-SNAPSHOT.jar",
+          "size": 744,
+          "sha512": "27ce8b4e3dd96c3ddcaffeecab3b87901389b48ad4ea0fcbbf93fe5bb3b10f1b397f26444f138d459ac4504611bf0adeb63f2a18a1510290c4c960d2c25ea203",
+          "sha256": "5d55b72d8d494f2bbeca3a1867f821ade7c6e60ec83006994fff358a03894a71",
+          "sha1": "c3a60f558f27b244d1d2572d35cec35fe10ed3ac",
+          "md5": "3d2b3ef5486b676d237d658a2cf3829f"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "datastore-model-kotlin-sources.jar",
+          "url": "jetpref-datastore-model-20251119T222500Z-SNAPSHOT-sources.jar",
+          "size": 24459,
+          "sha512": "42d7fc652dbc7081cdf5503d8fa1b6970663367826b64d2e1688303cf17dc8a94bfd6bb864cd20adf76905e0a9af0b4c5fd596e56f872785a5f9a726f5be6acd",
+          "sha256": "4c51060b28902cebfcaef4e73179fbb2b6599135cf029dae657d51f4cfc3f8c8",
+          "sha1": "a167a25e095d2126149e0f1436b1b99a9a24db0c",
+          "md5": "59fac4ff9630534d749bcc0f677c9ef6"
+        }
+      ]
+    },
+    {
+      "name": "releaseApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../jetpref-datastore-model-android/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-android-20251119T222500Z-SNAPSHOT.module",
+        "group": "dev.patrickgold.jetpref",
+        "module": "jetpref-datastore-model-android",
+        "version": "20251119T222500Z-SNAPSHOT"
+      }
+    },
+    {
+      "name": "releaseRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../jetpref-datastore-model-android/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-android-20251119T222500Z-SNAPSHOT.module",
+        "group": "dev.patrickgold.jetpref",
+        "module": "jetpref-datastore-model-android",
+        "version": "20251119T222500Z-SNAPSHOT"
+      }
+    },
+    {
+      "name": "releaseSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../jetpref-datastore-model-android/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-android-20251119T222500Z-SNAPSHOT.module",
+        "group": "dev.patrickgold.jetpref",
+        "module": "jetpref-datastore-model-android",
+        "version": "20251119T222500Z-SNAPSHOT"
+      }
+    },
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../jetpref-datastore-model-jvm/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-jvm-20251119T222500Z-SNAPSHOT.module",
+        "group": "dev.patrickgold.jetpref",
+        "module": "jetpref-datastore-model-jvm",
+        "version": "20251119T222500Z-SNAPSHOT"
+      }
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../jetpref-datastore-model-jvm/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-jvm-20251119T222500Z-SNAPSHOT.module",
+        "group": "dev.patrickgold.jetpref",
+        "module": "jetpref-datastore-model-jvm",
+        "version": "20251119T222500Z-SNAPSHOT"
+      }
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../jetpref-datastore-model-jvm/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-jvm-20251119T222500Z-SNAPSHOT.module",
+        "group": "dev.patrickgold.jetpref",
+        "module": "jetpref-datastore-model-jvm",
+        "version": "20251119T222500Z-SNAPSHOT"
+      }
+    }
+  ]
+}

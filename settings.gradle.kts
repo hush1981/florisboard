@@ -26,6 +26,14 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        // The JetPref snapshot this version depends on is no longer hosted. local-maven/ holds a rebuild of the
+        // very same commit (patrickgold/jetpref d6e12dda, published as 20251119T222500Z-SNAPSHOT).
+        maven {
+            url = uri(rootDir.resolve("local-maven"))
+            content {
+                includeGroup("dev.patrickgold.jetpref")
+            }
+        }
         google()
         mavenCentral()
         // Uncomment the following if testing snapshots from Maven Central

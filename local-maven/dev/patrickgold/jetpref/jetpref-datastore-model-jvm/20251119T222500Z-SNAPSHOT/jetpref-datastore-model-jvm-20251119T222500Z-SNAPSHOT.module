@@ -1,0 +1,109 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../jetpref-datastore-model/20251119T222500Z-SNAPSHOT/jetpref-datastore-model-20251119T222500Z-SNAPSHOT.module",
+    "group": "dev.patrickgold.jetpref",
+    "module": "jetpref-datastore-model",
+    "version": "20251119T222500Z-SNAPSHOT",
+    "attributes": {
+      "org.gradle.status": "integration"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.2.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.20"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "datastore-model-jvm.jar",
+          "url": "jetpref-datastore-model-jvm-20251119T222500Z-SNAPSHOT.jar",
+          "size": 103791,
+          "sha512": "db2b1e2a6beeb077ed24a9992c0c803720c42142519e8701f487b4d464169545e6d84ab955fb98059c56ec2ff42891e4d98257cbdc5f59f679f5bd460348a243",
+          "sha256": "6637904954d88d73bb78872e74d0a124347b631c35782188a53b49b28166de9f",
+          "sha1": "d78e81ef490ef05870ae4c81d3d526ab4b10a69f",
+          "md5": "6881d579d13de88af04c40f0ec84e0af"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.20"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.10.2"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "datastore-model-jvm.jar",
+          "url": "jetpref-datastore-model-jvm-20251119T222500Z-SNAPSHOT.jar",
+          "size": 103791,
+          "sha512": "db2b1e2a6beeb077ed24a9992c0c803720c42142519e8701f487b4d464169545e6d84ab955fb98059c56ec2ff42891e4d98257cbdc5f59f679f5bd460348a243",
+          "sha256": "6637904954d88d73bb78872e74d0a124347b631c35782188a53b49b28166de9f",
+          "sha1": "d78e81ef490ef05870ae4c81d3d526ab4b10a69f",
+          "md5": "6881d579d13de88af04c40f0ec84e0af"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "datastore-model-jvm-sources.jar",
+          "url": "jetpref-datastore-model-jvm-20251119T222500Z-SNAPSHOT-sources.jar",
+          "size": 24459,
+          "sha512": "42d7fc652dbc7081cdf5503d8fa1b6970663367826b64d2e1688303cf17dc8a94bfd6bb864cd20adf76905e0a9af0b4c5fd596e56f872785a5f9a726f5be6acd",
+          "sha256": "4c51060b28902cebfcaef4e73179fbb2b6599135cf029dae657d51f4cfc3f8c8",
+          "sha1": "a167a25e095d2126149e0f1436b1b99a9a24db0c",
+          "md5": "59fac4ff9630534d749bcc0f677c9ef6"
+        }
+      ]
+    }
+  ]
+}

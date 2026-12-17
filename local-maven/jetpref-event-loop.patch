@@ -1,0 +1,16 @@
+diff --git a/datastore-model/src/commonMain/kotlin/dev/patrickgold/jetpref/datastore/runtime/DataStore.kt b/datastore-model/src/commonMain/kotlin/dev/patrickgold/jetpref/datastore/runtime/DataStore.kt
+index d7d01b7..7c3123a 100644
+--- a/datastore-model/src/commonMain/kotlin/dev/patrickgold/jetpref/datastore/runtime/DataStore.kt
++++ b/datastore-model/src/commonMain/kotlin/dev/patrickgold/jetpref/datastore/runtime/DataStore.kt
+@@ -61,7 +61,10 @@ class DataStore<T : PreferenceModel> internal constructor(
+                 val result = runCatchingCancellationAware {
+                     handleEvent(event)
+                 }
+-                event.done.send(result)
++                // The caller may already be gone (e.g. a Compose scope that left the composition), which
++                // cancels its result channel. Sending must not throw then, else this event loop would die
++                // and no preference could be changed or persisted until the process restarts.
++                event.done.trySend(result)
+             }
+         }
+     }
